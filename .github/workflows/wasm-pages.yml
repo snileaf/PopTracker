@@ -1,4 +1,4 @@
-name: Sync, Build WASM & Deploy Pages
+name: Sync Build WASM & Deploy Pages
 
 on:
   push:
