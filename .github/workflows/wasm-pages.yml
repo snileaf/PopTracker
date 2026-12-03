@@ -2,7 +2,7 @@ name: Sync, Build WASM & Deploy Pages
 
 on:
   push:
-    branches: [master]
+    branches: [webhosted-poptracker]
   schedule:
     # Check upstream PopTracker daily at 06:00 UTC
     - cron: '0 6 * * *'
@@ -45,7 +45,7 @@ jobs:
           if [ "$BEHIND" -gt 0 ]; then
             git merge upstream/master --no-edit
             git submodule update --init --recursive
-            git push origin HEAD:master
+            git push origin HEAD:webhosted-poptracker
             echo "updated=true" >> "$GITHUB_OUTPUT"
           else
             echo "updated=false" >> "$GITHUB_OUTPUT"
@@ -59,7 +59,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: webhosted-poptracker
           submodules: recursive
 
       - name: Install Meson & Ninja
