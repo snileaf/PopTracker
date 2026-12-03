@@ -1,0 +1,26 @@
+#ifndef _VERSION_H
+#define _VERSION_H
+
+/// semver <major> of the application
+#define APP_VERSION_MAJOR      @VERSION_MAJOR@
+/// semver <minor> of the application
+#define APP_VERSION_MINOR      @VERSION_MINOR@
+/// semver <patch> of the application
+#define APP_VERSION_REVISION   @VERSION_REVISION@
+/// semver "-" <pre-release> and/or "+" <build> of the application
+#define APP_VERSION_EXTRA     "@VERSION_EXTRA@"
+/// set to 1 for any pre-release or 0 for release and post-release
+#define APP_VERSION_PRERELEASE @VERSION_PRERELEASE_FLAG@
+/// set to git commit hash or "dev" when unavailable; TODO: set to "" for (official) release tags
+extern const char* APP_VCS_TAG;
+
+#ifndef XSTR
+#define XSTR(s) STR(s)
+#define STR(s) #s
+#endif
+
+#define APP_VERSION_STRING XSTR(APP_VERSION_MAJOR.APP_VERSION_MINOR.APP_VERSION_REVISION) APP_VERSION_EXTRA
+#define APP_VERSION_TUPLE       APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_REVISION, APP_VERSION_EXTRA
+#define APP_VERSION_TUPLE_4I    APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_REVISION,0
+
+#endif // _VERSION_H

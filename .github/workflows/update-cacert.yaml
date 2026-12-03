@@ -1,0 +1,61 @@
+name: Update cacert.pem
+
+on:
+  schedule:
+    - cron: "13 12 * * 6"  # every Saturday at 12:13
+  workflow_dispatch:
+
+permissions:
+  pull-requests: write
+  contents: write
+
+jobs:
+  update-cacert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Update curl
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install --only-upgrade -y curl ca-certificates
+      - uses: actions/checkout@v7.0.1
+      - name: Check for cacert update
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BRANCH: 'bot/update-cacert-${{ github.ref_name }}'
+          PR_MESSAGE: 'Update cacert.pem'
+          PR_TITLE: '[Bot] Update cacert.pem'
+          PR_BODY: 'Update cacert.pem to latest from curl.se'
+        run: |
+          ./scripts/update-cacert.sh
+          if git diff --quiet; then
+            echo "Already up to date"
+          else
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if git fetch --no-tags --depth=1 origin "$PR_BRANCH:$PR_BRANCH" 2> /dev/null; then
+              # branch already exists -> update
+              if git diff --quiet "$PR_BRANCH"; then
+                echo "PR branch already up to date"
+              else
+                # update branch
+                git stash
+                git branch -D "$PR_BRANCH"
+                git checkout -b "$PR_BRANCH"
+                git stash pop
+                git add .
+                git commit -m "$PR_MESSAGE"
+                git push -f -u origin "$PR_BRANCH"
+                # reopen PR in case it was closed/merged and the branch not deleted
+                gh pr create -B ${{ github.ref_name }} --title "$PR_TITLE" --body "$PR_BODY" || true
+              fi
+            else
+              # new branch
+              git checkout -b "$PR_BRANCH"
+              git add .
+              git commit -m "$PR_MESSAGE"
+              git push -u origin "$PR_BRANCH"
+              gh pr create -B ${{ github.ref_name }} --title "$PR_TITLE" --body "$PR_BODY"
+            fi
+          fi

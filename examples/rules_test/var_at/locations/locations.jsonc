@@ -1,0 +1,144 @@
+[
+    {
+        "name": "Example Area",
+        "children": [
+            {
+                "name": "Start",
+                "map_locations": [
+                    {
+                        "map": "example",
+                        "x": 100,
+                        "y": 300,
+                        "shape": "diamond"
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    },
+                    {
+                        "name": "@A",
+                        "item_count": 1,
+                        "access_rules": [
+                            "@A"
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "A",
+                "access_rules": [
+                    "@B",
+                    "@D",
+                    "@Start"
+                ],
+                "map_locations": [
+                    {
+                        "map": "example",
+                        "x": 200,
+                        "y": 300
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            },
+            {
+                "name": "B",
+                "access_rules": [
+                    "@A"
+                ],
+                "map_locations": [
+                    {
+                        "map": "example",
+                        "x": 300,
+                        "y": 300
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            },
+            {
+                "name": "C",
+                "access_rules": [
+                    "@D",
+                    "@A"
+                ],
+                "map_locations": [
+                    {
+                        "map": "example",
+                        "x": 400,
+                        "y": 300
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            },
+            {
+                "name": "D",
+                "access_rules": [
+                    //"@X", //uncomment this for oddness
+                    "@A,a",
+                    "@C"
+                ],
+                "map_locations": [
+                    {
+                        "map": "example",
+                        "x": 500,
+                        "y": 300
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            },
+            {
+                "name": "X: Y",
+                "access_rules": [
+                    ["@X: Z", "a"]
+                ],
+                "map_locations": [
+                    {
+                        "map": "example2",
+                        "x": 300,
+                        "y": 250,
+                        "shape": "rect"
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            },
+            {
+                "name": "X: Z",
+                "access_rules": [
+                    "b"
+                ],
+                "map_locations": [
+                    {
+                        "map": "example2",
+                        "x": 300,
+                        "y": 350
+                    }
+                ],
+                "sections": [
+                    {
+                        "item_count": 1
+                    }
+                ]
+            }
+        ]
+    }
+]

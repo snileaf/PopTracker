@@ -1,0 +1,403 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  id-token: 'write'
+  attestations: 'write'
+  contents: 'write'
+
+env:
+  APPIMAGE_BUILDER_URL: 'https://github.com/AppImageCrafters/appimage-builder/releases/download/v1.1.0/appimage-builder-1.1.0-x86_64.AppImage'
+  APPIMAGE_BUILDER_HASH: '4b4f99cae9291d78ba12dbdabca7c0a67c72aa61eb2e5d424089171a9485e96f'
+  APPIMAGETOOL_URL: 'https://github.com/PopTracker/appimagetool/releases/download/r-2025-11-18/appimagetool-x86_64.AppImage'
+  APPIMAGETOOL_HASH: '4577a452b30af2337123fbb383aea154b618e51ad5448c3b62085cbbbfbfd9a2'
+  APPIMAGE_RUNTIME_URL: 'https://github.com/PopTracker/type2-runtime/releases/download/r-2025-11-07/runtime-x86_64'
+  APPIMAGE_RUNTIME_HASH: '27ddd3f78e483fc5f7856e413d7c17092917f8c35bfe3318a0d378aa9435ad17'
+  APPIMAGE_RUNTIME_NAME: 'runtime-x86_64'
+  APPRUN_URL: 'https://github.com/AppImageCrafters/AppRun/releases/download/v2.0.0/AppRun-Debug-x86_64'
+  APPRUN_HASH: 'b19b10ffe0f0e1af7344a6d733d95a1097c00ee5730cb17c97bdfd6c409d80a5'
+  APPRUN_NAME: 'AppRun-Release-x86_64'
+  APPRUN_HOOKS_URL: 'https://github.com/AppImageCrafters/AppRun/releases/download/v2.0.0/libapprun_hooks-Release-x86_64.so'
+  APPRUN_HOOKS_HASH: '1f64dd2161be3242f106c891b2daf27bbdd2103c20b28f57f61a56cdccb1eb6a'
+  APPRUN_HOOKS_NAME: 'libapprun_hooks-Release-x86_64.so'
+  ADVANCECOMP_URL: 'https://github.com/amadvance/advancecomp/releases/download/v2.6/advancecomp-2.6-windows-x64.zip'
+  ADVANCECOMP_HASH: '39478e2810d2e6fecea321d11a8e8aad678e9e52f83c684d85dcb70342607704'
+  JQ_WIN64_URL: 'https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-win64.exe'
+  JQ_WIN64_HASH: 'a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627'
+
+jobs:
+  release-main:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Set env
+      run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+    - uses: actions/checkout@v7.0.1
+      with:
+        submodules: recursive
+    - name: Package source
+      run: |
+        POP_NAME=poptracker_`echo ${{ env.RELEASE_VERSION }} | tr '.' '-'`
+        cd ..
+        tar --exclude-vcs -cJvf "${POP_NAME}_full-source.tar.xz" PopTracker
+        cd PopTracker
+        mv "../${POP_NAME}_full-source.tar.xz" .
+    - name: Attest Source bundle
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+      with:
+        subject-path: "*_full-source.tar.xz"
+    - name: Create Release
+      uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+      with:
+        draft: true
+        prerelease: true
+        name: PopTracker v${{ env.RELEASE_VERSION }}
+        body: |
+          see [CHANGELOG.md](../v${{ env.RELEASE_VERSION }}/CHANGELOG.md)
+          and [README.md](../v${{ env.RELEASE_VERSION }}/README.md)
+        files: "*_full-source.tar.xz"
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-appimage:
+    runs-on: ubuntu-22.04
+
+    steps:
+    - name: Set env
+      run: |
+        echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+        # force AppImage ARCH to x86_64 to match AppImage runtime and AppRun
+        ARCH=x86_64
+        echo "ARCH=$ARCH" >> $GITHUB_ENV
+    - name: Install dependencies
+      timeout-minutes: 5
+      run: |
+        sudo apt-get update -y -qq
+        sudo apt-get install coreutils build-essential meson jq p7zip wget \
+          libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgtest-dev libgmock-dev
+    - uses: actions/checkout@v7.0.1
+      with:
+        submodules: recursive
+    - name: Set version
+      run: |
+        sed -i "s/version: latest/version: ${{ env.RELEASE_VERSION }}/g" linux/AppImageBuilder.yml
+    - name: Get appimage-builder, appimagetool, runtime, AppRun and hooks
+      run: |
+        # download appimage-builder
+        wget -q -O appimage-builder "$APPIMAGE_BUILDER_URL"
+        echo "$APPIMAGE_BUILDER_HASH appimage-builder" | sha256sum -c
+        chmod +x appimage-builder
+
+        # download appimagetool
+        wget -q -O appimagetool "$APPIMAGETOOL_URL"
+        echo "$APPIMAGETOOL_HASH appimagetool" | sha256sum -c
+        chmod +x appimagetool
+
+        # download specific runtime
+        mkdir -p appimage-build/prime
+        wget -q -O "appimage-build/prime/$APPIMAGE_RUNTIME_NAME" "$APPIMAGE_RUNTIME_URL"
+        echo "$APPIMAGE_RUNTIME_HASH appimage-build/prime/$APPIMAGE_RUNTIME_NAME" | sha256sum -c
+
+        # download specific AppRun
+        mkdir -p appimage-build/AppRun/v2.0.0
+        wget -q -O "appimage-build/AppRun/v2.0.0/$APPRUN_NAME" "$APPRUN_URL"
+        echo "$APPRUN_HASH appimage-build/AppRun/v2.0.0/$APPRUN_NAME" | sha256sum -c
+        wget -q -O "appimage-build/AppRun/v2.0.0/$APPRUN_HOOKS_NAME" "$APPRUN_HOOKS_URL"
+        echo "$APPRUN_HOOKS_HASH appimage-build/AppRun/v2.0.0/$APPRUN_HOOKS_NAME" | sha256sum -c
+    - name: Build AppDir
+      run: |
+        # build AppDir
+        ./appimage-builder --appimage-extract-and-run --skip-appimage --recipe linux/AppImageBuilder.yml
+
+        # verify we have not accidentally downloaded another runtime
+        echo "$APPIMAGE_RUNTIME_HASH appimage-build/prime/$APPIMAGE_RUNTIME_NAME" | sha256sum -c
+        [ "$(ls -1q appimage-build/prime/ | wc -l)" == "1" ] || exit 1
+
+        # verify we have not accidentally downloaded another AppRun
+        echo "$APPRUN_HASH appimage-build/AppRun/v2.0.0/$APPRUN_NAME" | sha256sum -c
+        echo "$APPRUN_HOOKS_HASH appimage-build/AppRun/v2.0.0/$APPRUN_HOOKS_NAME" | sha256sum -c
+        [ "$(ls -1q appimage-build/AppRun/ | wc -l)" == "1" ] || exit 1
+        [ "$(ls -1q appimage-build/AppRun/v2.0.0/ | wc -l)" == "2" ] || exit 1
+    - name: Build AppImage
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # currently required to automatically get update info
+      run: |
+        # extract recipe version for appimagetool
+        export VERSION=$(cat linux/AppImageBuilder.yml \
+          | sed -n '/AppDir:/,$p' \
+          | sed -nr 's/\s*version:\s*(.*)/\1/p' \
+          | head -n 1)
+        # package AppDir into AppImage with appimagetool
+        ./appimagetool --appimage-extract-and-run \
+          -g --runtime-file "appimage-build/prime/$APPIMAGE_RUNTIME_NAME" \
+          AppDir
+    - name: Attest Build, AppImage and zsync
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+      with:
+        subject-path: |
+          appimage-build/build/poptracker
+          *.AppImage*
+    - name: Create Release
+      uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+      with:
+        draft: true
+        prerelease: true
+        name: PopTracker v${{ env.RELEASE_VERSION }}
+        files: |
+          *.AppImage
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-ubuntu:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-22.04-arm
+
+    steps:
+    - name: Set env
+      shell: bash
+      run: |
+        echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+        # TODO: validate RELEASE_VERSION matches Meson project version
+    - name: Install dependencies
+      timeout-minutes: 5
+      run: |
+        sudo apt-get update -y -qq
+        sudo apt-get install coreutils build-essential meson jq p7zip \
+          libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgtest-dev libgmock-dev
+    - uses: actions/checkout@v7.0.1
+      with:
+        submodules: recursive
+    - name: Build RELEASE
+      run: |
+        meson setup build
+        meson compile -C build
+    - name: Run tests
+      run: |
+        meson test -C build
+    - name: Build DIST # this builds a .tar.xz, maybe .deb in the future
+      run: |
+        meson compile -C build package
+    - name: Attest Build and Archive
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+      with:
+        subject-path: |
+          build/poptracker
+          dist/*
+    - name: Create Release
+      uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+      with:
+        draft: true
+        prerelease: true
+        name: PopTracker v${{ env.RELEASE_VERSION }}
+        files: |
+          dist/*.tar.xz
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-macos:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15-intel  # x86_64
+          - macos-15        # arm64 (Apple Silicon)
+
+    steps:
+    - name: Set env
+      shell: bash
+      run: |
+        echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+        ARCH=`uname -m`
+        echo "ARCH=$ARCH" >> $GITHUB_ENV
+    - uses: actions/checkout@v7.0.1
+      with:
+        submodules: recursive
+    - name: Install dependencies
+      timeout-minutes: 5
+      run: |
+        brew bundle --file=macosx/dev-Brewfile
+    - name: Build RELEASE
+      run: |
+        meson setup build
+        meson compile -vC build
+    - name: Run tests
+      run: |
+        meson test -C build
+    - name: Build DIST # this builds the per-arch app bundle
+      run: |
+        meson compile -vC build package
+    - name: Package app bundle for universal merge
+      run: |
+        # tar preserves the bundle's symlinks and permissions across the artifact round-trip.
+        tar -czf "poptracker-${{ env.ARCH }}.tar.gz" -C "build" poptracker.app
+    - name: Upload per-arch app bundle
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: macos-app-${{ env.ARCH }}
+        path: poptracker-${{ env.ARCH }}.tar.gz
+        if-no-files-found: error
+        retention-days: 1  # the minimum; merging into universal should run immediately after
+        compression-level: 0  # already compressed
+
+  release-macos-universal:
+    needs: release-macos
+    runs-on: macos-15
+    steps:
+    - name: Set env
+      shell: bash
+      run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+    - uses: actions/checkout@v7.0.1
+    - name: Download per-arch app bundles
+      uses: actions/download-artifact@v8.0.2
+      with:
+        pattern: macos-app-*
+        path: dl
+        merge-multiple: true
+    - name: Merge into a universal2 bundle
+      run: |
+        mkdir -p arm64 x86_64
+        tar -xzf dl/poptracker-arm64.tar.gz -C arm64
+        tar -xzf dl/poptracker-x86_64.tar.gz -C x86_64
+        bash macosx/make_universal.sh arm64/poptracker.app x86_64/poptracker.app poptracker.app
+        # lipo invalidates code signatures; re-sign ad-hoc and verify
+        codesign --force --deep --sign - poptracker.app
+        codesign --verify --deep --strict poptracker.app
+        lipo -info poptracker.app/Contents/MacOS/poptracker
+    - name: Package universal ZIP
+      run: |
+        VS=`./poptracker.app/Contents/MacOS/poptracker --version | tr '.' '-'`
+        mkdir -p dist
+        # ditto preserves the signature's extended attributes (a plain zip strips them)
+        ditto -c -k --keepParent --sequesterRsrc --zlibCompressionLevel 9 poptracker.app "dist/poptracker_${VS}_macos_universal.zip"
+        ls -l dist
+    - name: Attest Build and AppBundle
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+      with:
+        subject-path: |
+          poptracker.app/Contents/MacOS/poptracker
+          dist/*
+    - name: Create Release
+      uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+      with:
+        draft: true
+        prerelease: true
+        name: PopTracker v${{ env.RELEASE_VERSION }}
+        files: |
+          dist/*.zip
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-windows:
+    runs-on: windows-latest
+
+    steps:
+    - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2.34.0
+      timeout-minutes: 5
+      with:
+        cache: false
+        update: true
+        install: >-
+          base-devel
+          coreutils
+          make
+          mingw-w64-x86_64-toolchain
+          autoconf-wrapper
+          mingw-w64-x86_64-autotools
+          mingw-w64-x86_64-sdl2-compat
+          mingw-w64-x86_64-sdl2-image
+          mingw-w64-x86_64-sdl2-ttf
+          mingw64/mingw-w64-x86_64-freetype
+          mingw64/mingw-w64-x86_64-openssl
+          mingw64/mingw-w64-x86_64-gtest
+          mingw64/mingw-w64-x86_64-meson
+          p7zip
+          wget
+    - name: Set env
+      shell: msys2 {0}
+      run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
+    - name: Install advzip and jq
+      shell: msys2 {0}
+      run: |
+        # TODO: switch back to msys packages once we switch to ucrt
+        wget -O advancecomp.zip \
+          "${ADVANCECOMP_URL}"
+        echo "${ADVANCECOMP_HASH} advancecomp.zip" | sha256sum -c
+        wget -O jq.exe \
+          "${JQ_WIN64_URL}"
+        echo "${JQ_WIN64_HASH} jq.exe" | sha256sum -c
+        mkdir -p "$HOME/.local/bin"
+        7z e "-o$HOME/.local/bin" advancecomp.zip '*.exe'
+        mv jq.exe "$HOME/.local/bin/"
+    - uses: actions/checkout@v7.0.1
+      with:
+        submodules: recursive
+    - name: Build libs
+      shell: msys2 {0}
+      run: |
+        mkdir -p win32-lib-src
+        cd win32-lib-src
+        ../win32/native-compile-libs-win32.sh
+    - name: Uninstall system libs
+      shell: msys2 {0}
+      run: |
+        pacman -R --noconfirm mingw-w64-x86_64-sdl3 mingw-w64-x86_64-sdl2-compat mingw-w64-x86_64-sdl2-image mingw-w64-x86_64-sdl2-ttf
+    - name: Build RELEASE
+      shell: msys2 {0}
+      run: |
+        GCC_ARCH=$(gcc -dumpmachine | sed "s/-.*$//")
+        meson setup build \
+          -Dcpp_args="-I$(realpath ./win32-lib/$GCC_ARCH/include)" \
+          -Dcpp_link_args="-L$(realpath ./win32-lib/$GCC_ARCH/lib) -lpng -ljpeg -limm32 -lwinmm -lversion"
+        meson compile -C build
+    - name: Run tests
+      shell: msys2 {0}
+      run: |
+        meson test -C build
+    - name: Download Updater
+      shell: msys2 {0}
+      env:
+        UPDATER_VERSION: 'v0.2.0'
+        UPDATER_OS: ${{ runner.os }}
+        UPDATER_ARCH: ${{ runner.arch }}
+        UPDATER_ZIP_HASH: 'b67945e229c05e15eee4665b145921cfa20d4a9605bc41f936ad38143bb57285'
+      run: |
+        wget -O updater.zip \
+          "https://github.com/black-sliver/PopUpdater/releases/download/${UPDATER_VERSION}/PopUpdater_${UPDATER_VERSION}_${UPDATER_OS}-${UPDATER_ARCH}.zip"
+        echo "${UPDATER_ZIP_HASH} updater.zip" | sha256sum -c
+        7z e -obuild/ updater.zip
+        sha256sum build/PopUpdater.exe
+    - name: Build DIST # this builds a release ZIP
+      shell: msys2 {0}
+      run: |
+        export PATH="$PATH:$HOME/.local/bin"  # advzip
+        meson compile -C build package
+    - name: Attest Build and Archive
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+      with:
+        subject-path: |
+          build/poptracker.exe
+          dist/*
+    - name: Create Release
+      uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+      with:
+        draft: true
+        prerelease: true
+        name: PopTracker v${{ env.RELEASE_VERSION }}
+        files: |
+          dist/*.zip
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
